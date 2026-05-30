@@ -1,0 +1,96 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id        String     @id @default(uuid())
+  name      String
+  type      TenantType
+  parentId  String?    @map("parent_id")
+  parent    Tenant?    @relation("ParentChild", fields: [parentId], references: [id])
+  children  Tenant[]   @relation("ParentChild")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  stockItems   StockItem[]
+  inventories  Inventory[]
+  movements    StockMovement[]
+
+  @@map("tenants")
+}
+
+enum TenantType {
+  LOCATION
+  PARENT_ACCOUNT
+}
+
+model StockItem {
+  id          String   @id @default(uuid())
+  tenantId    String   @map("tenant_id")
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  sku         String
+  name        String
+  description String?
+  unit        String
+  category    String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  inventories Inventory[]
+  movements   StockMovement[]
+
+  @@unique([tenantId, sku])
+  @@index([tenantId, category])
+  @@map("stock_items")
+}
+
+model Inventory {
+  id          String  @id @default(uuid())
+  tenantId    String  @map("tenant_id")
+  tenant      Tenant  @relation(fields: [tenantId], references: [id])
+  itemId      String  @map("item_id")
+  item        StockItem @relation(fields: [itemId], references: [id])
+  locationId  String  @map("location_id")
+  quantity    Decimal @db.Decimal(10, 3)
+  reservedQty Decimal @default(0) @map("reserved_qty") @db.Decimal(10, 3)
+  minLevel    Decimal? @map("min_level") @db.Decimal(10, 3)
+  maxLevel    Decimal? @map("max_level") @db.Decimal(10, 3)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([tenantId, itemId, locationId])
+  @@index([tenantId, itemId, locationId])
+  @@index([tenantId, quantity])
+  @@map("inventories")
+}
+
+enum MovementType {
+  SALE
+  RESTOCK
+  WASTE
+  ADJUSTMENT
+}
+
+model StockMovement {
+  id          String      @id @default(uuid())
+  tenantId    String      @map("tenant_id")
+  tenant      Tenant      @relation(fields: [tenantId], references: [id])
+  itemId      String      @map("item_id")
+  item        StockItem   @relation(fields: [itemId], references: [id])
+  locationId  String      @map("location_id")
+  type        MovementType
+  quantity    Decimal     @db.Decimal(10, 3)
+  unitCost    Decimal?    @map("unit_cost") @db.Decimal(10, 2)
+  reference   String?
+  notes       String?
+  createdAt   DateTime    @default(now()) @map("created_at")
+  createdBy   String?     @map("created_by")
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, itemId, locationId, createdAt])
+  @@map("stock_movements")
+}
